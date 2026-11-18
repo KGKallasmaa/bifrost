@@ -11,6 +11,7 @@ import (
 	"github.com/maximhq/bifrost/framework/configstore"
 	"github.com/maximhq/bifrost/framework/configstore/tables"
 	"github.com/maximhq/bifrost/framework/logstore"
+	"github.com/maximhq/bifrost/framework/sidekiq"
 	"github.com/maximhq/bifrost/plugins/routing"
 	"github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers"
 	"github.com/maximhq/bifrost/transports/v2/bifrost-http/lib"
@@ -75,7 +76,7 @@ func TestComplexitySuggestionTextsReadsEveryExampleOnce(t *testing.T) {
 	t.Cleanup(func() { _ = ls.Close(ctx) })
 	at := time.Now().UTC()
 	var ids []string
-	for i := range maxComplexitySuggestionTexts + 10 {
+	for i := range routing.ComplexitySuggestionTextsPerRead + 10 {
 		id := fmt.Sprintf("log-%d", i)
 		content := fmt.Sprintf("question %d", i)
 		require.NoError(t, ls.Create(ctx, &logstore.Log{ID: id, Timestamp: at, CreatedAt: at, Object: "chat.completion", Status: "success",
@@ -88,8 +89,8 @@ func TestComplexitySuggestionTextsReadsEveryExampleOnce(t *testing.T) {
 	s := &BifrostHTTPServer{Config: &lib.Config{LogsStore: ls}}
 	texts, err := s.ComplexitySuggestionTexts(ctx, "default", ids)
 	require.NoError(t, err)
-	assert.Len(t, texts, maxComplexitySuggestionTexts+10)
-	assert.Equal(t, fmt.Sprintf("question %d", maxComplexitySuggestionTexts+9), texts[fmt.Sprintf("log-%d", maxComplexitySuggestionTexts+9)])
+	assert.Len(t, texts, routing.ComplexitySuggestionTextsPerRead+10)
+	assert.Equal(t, fmt.Sprintf("question %d", routing.ComplexitySuggestionTextsPerRead+9), texts[fmt.Sprintf("log-%d", routing.ComplexitySuggestionTextsPerRead+9)])
 }
 
 // impactRouterStore answers one router read for complexityImpactModels.
@@ -123,4 +124,21 @@ func TestComplexityImpactModels(t *testing.T) {
 
 	_, err = complexityImpactModels(ctx, impactRouterStore{err: fmt.Errorf("db down")}, "support")
 	require.ErrorContains(t, err, "db down")
+}
+
+// The impact check job kind is registered beside the suggestion runs', its
+// ended jobs kept for the check's retention. A check that starts with no
+// routing plugin loaded fails, keeping what it was asked to check.
+func TestComplexityImpactCheckJobIsRegistered(t *testing.T) {
+	s := &BifrostHTTPServer{Config: &lib.Config{}}
+	runner := sidekiq.New(nil, nil, 1, "")
+	s.registerComplexitySuggestionsJob(runner)
+	keep, ok := runner.Retention(routing.ComplexityImpactCheckJobKind)
+	require.True(t, ok)
+	assert.Equal(t, routing.ComplexityImpactCheckRetention, keep)
+
+	metadata := `{"router_id":"decision","max_requests":80}`
+	got, err := s.runComplexityImpactCheck(context.Background(), tables.TableSidekiqJob{ID: "check-1", Kind: routing.ComplexityImpactCheckJobKind, Metadata: metadata}, nil)
+	require.ErrorContains(t, err, "routing plugin was not loaded")
+	assert.Equal(t, metadata, got)
 }
