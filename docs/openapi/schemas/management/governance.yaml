@@ -3834,13 +3834,18 @@ ComplexityDecisionRouting:
 
 ComplexityImpactCheckRequest:
   type: object
-  description: A decision-model router's whole draft, as it would be saved. At least one example.
+  description: A decision-model router's whole draft, as it would be saved. At least one example or signal.
   properties:
     examples:
       type: array
       items:
         $ref: '#/ComplexityImpactCheckPhrase'
       description: Tier examples to add to the router's guidance for the check.
+    signals:
+      type: array
+      items:
+        $ref: '#/ComplexityImpactCheckPhrase'
+      description: Tier signals to add to the router's guidance for the check.
     suggestion_ids:
       type: array
       maxItems: 200
