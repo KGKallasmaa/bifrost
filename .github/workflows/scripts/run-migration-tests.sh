@@ -1844,6 +1844,7 @@ logs|object_store_id|NULL|id = 'log-migration-test-001'
 mcp_tool_logs|object_store_id|NULL|id = 'mcp-log-migration-001'
 agent_logs|object_store_id|NULL|id = 'agent-log-migration-001'
 relay_logs|object_store_id|NULL|id = 'relay-log-migration-001'
+config_mcp_clients|description|'Migration test MCP server'|client_id = 'mcp-migration-test-001'
 V290_COLUMNS
 }
 
